@@ -1,2 +1,18 @@
-{ "expo": { "name": "Hope", "slug": "hope", "version": "1.0.0", "orientation": "portrait", "icon": "./icon.png",
-  "android": { "package": "com.anandh.hope" } } }
+{
+  "expo": {
+    "name": "Hope",
+    "slug": "hope",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./icon.png",
+    "android": {
+      "package": "com.anandh.hope",
+      "adaptiveIcon": {
+        "foregroundImage": "./adaptive-icon.png",
+        "backgroundColor": "#0A0A0A"
+      }
+    },
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A0A0A"
+  }
+}
