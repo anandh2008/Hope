@@ -14,6 +14,10 @@ const C = { bg: '#0A0A0A', card: '#141414', line: '#2A2517', gold: '#D4AF37', so
 const F = { r: 'Poppins_400Regular', m: 'Poppins_500Medium', s: 'Poppins_600SemiBold', b: 'Poppins_700Bold' };
 const TABS = [['Home', '⌂'], ['My Picks', '★'], ['Search', '⌕'], ['Results', '☰']];
 const nice = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const NAMES = { SM: 'Samrudhi', BT: 'Bhagyathara', SS: 'Sthree Sakthi', DL: 'Dhanalekshmi', KN: 'Karunya Plus', SK: 'Suvarna Keralam', KR: 'Karunya', BR: 'Bumper' };
+const WEEK = ['SM', 'BT', 'SS', 'DL', 'KN', 'SK', 'KR']; // Sunday -> Saturday
+// code illana date-oda kizhamai vechu peru
+const lottery = (date, code) => NAMES[code?.slice(0, 2)] || NAMES[WEEK[new Date(date + 'T00:00:00Z').getUTCDay()]];
 const split = t => t ? `${t.slice(0, 2)} ${t.slice(2)}` : '-';
 
 export default function App() {
@@ -93,7 +97,7 @@ const Empty = ({ text }) => <Card><Text style={[s.dim, { textAlign: 'center', pa
 function Result({ d }) {
   const [open, setOpen] = useState(false);
   return (
-    <Card title={nice(d.date)} sub={`${d.code}  •  ${d.verified ? '✓ Verified' : 'Single source'}`}>
+    <Card title={lottery(d.date, d.code)} sub={`${nice(d.date)}  •  ${d.code}  •  ${d.verified ? '✓ Verified' : 'Single source'}`}>
       <Text style={s.label}>1ST PRIZE</Text>
       <Text style={s.big}>{split(d.first)}</Text>
       <View style={s.row}>
@@ -119,7 +123,7 @@ function Home({ results, picks }) {
   return (
     <>
       {next ? (
-        <Card gold title="Hope 10" sub={`Next draw • ${nice(next.target)}`}>
+        <Card gold title={`Hope 10 • ${lottery(next.target)}`} sub={`Next draw • ${nice(next.target)}`}>
           {next.picks.map((p, i) => (
             <View key={p.ticket} style={s.pick}>
               <Text style={s.rank}>{String(i + 1).padStart(2, '0')}</Text>
@@ -160,7 +164,7 @@ function Mine({ results, picks }) {
       </Card>
       {!rows.length && <Empty text="Draw mudinja apram unga picks result inga varum." />}
       {rows.slice(0, 30).map(r => (
-        <Card key={r.date} title={nice(r.date)}>
+        <Card key={r.date} title={lottery(r.date, byDate[r.date].code)} sub={nice(r.date)}>
           {r.list.map(x => (
             <View key={x.ticket} style={s.pick}>
               <Text style={[s.num, { fontSize: 17 }]}>{split(x.ticket)}</Text>
@@ -199,7 +203,7 @@ function Search({ results }) {
           </Card>
           <Card title="Past results-la">
             {hits.length ? hits.slice(0, 20).map(({ d, r }) => (
-              <Text key={d.date} style={[s.nums, { color: C.win }]}>{nice(d.date)} {d.code}: {r.prize}</Text>
+              <Text key={d.date} style={[s.nums, { color: C.win }]}>{lottery(d.date, d.code)} ({nice(d.date)}): {r.prize}</Text>
             )) : <Text style={s.nums}>Endha draw-layum jeyikkala.</Text>}
             <Text style={s.dim}>Ticket date match aana mattum prize. Official Gazette-la confirm pannunga.</Text>
           </Card>
