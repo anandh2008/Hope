@@ -77,11 +77,32 @@ function allocate(score, total = 10) {
   return slots;
 }
 
-function generate(draws, targetDate) {
+// Nijamaana results-oda pazhaya picks-ai compare panni mistake paakkum
+function review(draws, prev) {
+  const byDate = Object.fromEntries(draws.map(d => [d.date, d]));
+  const done = prev.filter(p => byDate[p.target]).sort((a, b) => b.target.localeCompare(a.target)).slice(0, 30);
+  const hits = Object.fromEntries(Object.keys(STRATEGIES).map(k => [k, 0]));
+  let last = null;
+  done.forEach((p, i) => {
+    const res = p.picks.map(x => ({ how: x.how, status: evaluate(x.ticket, byDate[p.target]).status }));
+    res.forEach(x => { if (x.status === 'WIN') hits[x.how]++; });
+    if (i === 0) last = { date: p.target, wins: res.filter(x => x.status === 'WIN').length, close: res.filter(x => x.status === 'CLOSE').length, picks: p.picks };
+  });
+  return { hits, last };
+}
+
+function generate(draws, targetDate, prev = []) {
   const sorted = [...draws].sort((a, b) => a.date.localeCompare(b.date));
   const r = rng('hope' + targetDate);
   const bt = backtest(sorted);
-  const slots = allocate(bt.score);
+  const { hits, last } = review(sorted, prev);
+  // self-test + nijamaana hits (nijam-ku 5x weight)
+  const slots = allocate(Object.fromEntries(Object.entries(bt.score).map(([k, v]) => [k, v + 5 * hits[k]])));
+  const fix = last && {
+    date: last.date, wins: last.wins, close: last.close,
+    changes: Object.keys(slots).map(k => [k, last.picks.filter(p => p.how === k).length, slots[k]])
+      .filter(([, a, b]) => a !== b).map(([k, a, b]) => `${k}: ${a} → ${b}`),
+  };
   const day = new Date(targetDate + 'T00:00:00Z').getUTCDay();
   const sameDay = sorted.filter(d => new Date(d.date + 'T00:00:00Z').getUTCDay() === day);
   const series = (sameDay.pop() || sorted[sorted.length - 1] || {}).first || 'AA';
@@ -99,7 +120,7 @@ function generate(draws, targetDate) {
       picks.push({ ticket: series[0] + letters[Math.floor(r() * letters.length)] + front + e, how: k });
     }
   }
-  return { v: 2, target: targetDate, createdAt: new Date().toISOString(), basedOn: sorted.length, picks, backtest: bt };
+  return { v: 3, fix, target: targetDate, createdAt: new Date().toISOString(), basedOn: sorted.length, picks, backtest: bt };
 }
 
 // Oru ticket-ai oru draw result kooda compare

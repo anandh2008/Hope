@@ -113,9 +113,9 @@ async function main() {
   const target = ist.toISOString().slice(0, 10);
   const picks = load('data/picks.json');
   const i = picks.findIndex(p => p.target === target);
-  if (results.length >= 5 && (i < 0 || picks[i].v !== 2)) { // draw-ku munnadi mattum
+  if (results.length >= 5 && (i < 0 || picks[i].v !== 3)) { // draw-ku munnadi mattum
     if (i >= 0) picks.splice(i, 1);
-    picks.unshift(generate(results, target));
+    picks.unshift(generate(results, target, picks));
     fs.writeFileSync('data/picks.json', JSON.stringify(picks.slice(0, 400)));
   }
   if (!fs.existsSync('data/picks.json')) fs.writeFileSync('data/picks.json', '[]');

@@ -3,6 +3,7 @@ import { View, Text, TextInput, Image, ScrollView, Pressable, RefreshControl, St
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
+import * as Clipboard from 'expo-clipboard';
 import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold } from '@expo-google-fonts/poppins';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { evaluate, chance } from './brain';
@@ -26,7 +27,7 @@ export default function App() {
   const [data, setData] = useState({ results: [], picks: [] });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const [report, setReport] = useState('');
+  const [report, setReport] = useState(null);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -39,7 +40,7 @@ export default function App() {
       setData({ results, picks });
       setNote('');
       await AsyncStorage.setItem('hope', JSON.stringify({ results, picks }));
-      fetch(`${BASE}report.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null).then(j => j && setReport(j.text)).catch(() => {});
+      fetch(`${BASE}report.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null).then(j => j && setReport(j)).catch(() => {});
     } catch (e) { setNote('Update aagala (' + e.message + ')'); }
     setBusy(false);
   }, []);
@@ -122,20 +123,37 @@ function Result({ d }) {
 
 function Home({ results, picks }) {
   const next = picks[0];
+  const [copied, setCopied] = useState('');
+  const copy = async (text, key) => {
+    await Clipboard.setStringAsync(text);
+    setCopied(key);
+    setTimeout(() => setCopied(''), 1500);
+  };
+  const fix = next?.fix;
   return (
     <>
       {next ? (
         <Card gold title={`Hope 10 • ${lottery(next.target)}`} sub={`Next draw • ${nice(next.target)}`}>
           {next.picks.map((p, i) => (
-            <View key={p.ticket} style={s.pick}>
+            <Pressable key={p.ticket} style={s.pick} onPress={() => copy(split(p.ticket), p.ticket)}>
               <Text style={s.rank}>{String(i + 1).padStart(2, '0')}</Text>
               <Text style={s.num}>{split(p.ticket)}</Text>
-              <Text style={s.chip}>{p.how}</Text>
-            </View>
+              <Text style={[s.chip, copied === p.ticket && { color: C.win }]}>{copied === p.ticket ? 'Copied ✓' : `${p.how}  ⧉`}</Text>
+            </Pressable>
           ))}
+          <Pressable style={s.copyAll} onPress={() => copy(next.picks.map(p => split(p.ticket)).join('\n'), 'all')}>
+            <Text style={s.copyText}>{copied === 'all' ? 'Copied ✓' : '⧉ Copy all 10'}</Text>
+          </Pressable>
           <Text style={[s.dim, { marginTop: 10 }]}>Past pattern vechu eduttha numbers. Winning guarantee illa.</Text>
         </Card>
       ) : <Empty text="Numbers innum ready illa. Keezha izhuthu refresh pannunga." />}
+      {!!fix && (
+        <Card title="Brain Auto Fix" sub={`Last check • ${nice(fix.date)}`}>
+          <Text style={s.nums}>Win {fix.wins}  •  Close {fix.close}</Text>
+          <Text style={s.nums}>{fix.changes.length ? fix.changes.join('\n') : 'Maatram illa'}</Text>
+          <Text style={s.dim}>Strategy mix maarum; winning chance maaraadhu.</Text>
+        </Card>
+      )}
       {results[0] && <Result d={results[0]} />}
     </>
   );
@@ -153,6 +171,7 @@ function Mine({ results, picks, report }) {
     return { date: p.target, list };
   });
   const bt = picks[0]?.backtest;
+  const [lang, setLang] = useState('text');
   return (
     <>
       <Card gold title="Brain Report">
@@ -164,7 +183,18 @@ function Mine({ results, picks, report }) {
         <Text style={s.dim}>Random = summa number eduthurundha expected win. Win-la small prize-um serum.</Text>
         {bt && <Text style={s.dim}>Self-test ({bt.tested} draws): {Object.entries(bt.score).map(([k, v]) => `${k} ${v}`).join(' • ')}</Text>}
       </Card>
-      {!!report && <Card title="AI Analysis"><Text style={s.nums}>{report}</Text></Card>}
+      {!!report && (
+        <Card title="AI Analysis">
+          <View style={s.row}>
+            {[['text', 'Tanglish'], ['ta', 'தமிழ்'], ['en', 'English']].map(([k, label]) => (
+              <Pressable key={k} onPress={() => setLang(k)} style={[s.box, { padding: 8 }, lang === k && { backgroundColor: C.gold }]}>
+                <Text style={[s.pillText, lang === k && { color: C.bg }]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={[s.nums, { marginTop: 10 }]}>{report[lang] || report.text}</Text>
+        </Card>
+      )}
       {!rows.length && <Empty text="Draw mudinja apram unga picks result inga varum." />}
       {rows.slice(0, 30).map(r => (
         <Card key={r.date} title={lottery(r.date, byDate[r.date].code)} sub={nice(r.date)}>
@@ -237,6 +267,8 @@ const s = StyleSheet.create({
   rank: { fontFamily: F.m, color: C.gold, fontSize: 12, width: 32 },
   num: { flex: 1, fontFamily: F.s, color: C.text, fontSize: 20, letterSpacing: 2 },
   chip: { fontFamily: F.m, color: C.dim, fontSize: 11 },
+  copyAll: { backgroundColor: C.gold, borderRadius: 14, padding: 12, alignItems: 'center', marginTop: 14 },
+  copyText: { fontFamily: F.s, color: C.bg, fontSize: 14 },
   more: { alignSelf: 'center', marginTop: 14, padding: 6 },
   warn: { fontFamily: F.r, color: C.close, fontSize: 12, textAlign: 'center' },
   input: { fontFamily: F.s, color: C.soft, fontSize: 20, textAlign: 'center', backgroundColor: C.bg, borderColor: C.line, borderWidth: 1, borderRadius: 14, paddingVertical: 12 },

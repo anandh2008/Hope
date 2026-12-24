@@ -30,12 +30,14 @@ async function report(results, picks, key) {
   if (!past.length) return null;
   const j = await post('https://api.groq.com/openai/v1/chat/completions', key, {
     model: 'openai/gpt-oss-120b',
+    response_format: { type: 'json_object' },
     messages: [
-      { role: 'system', content: 'Write in Tanglish, plain text, under 100 words. Compare the past picks with the random expectation honestly. Lottery draws are random: never predict or suggest numbers, never claim improving accuracy.' },
+      { role: 'system', content: 'Reply as JSON with keys "tanglish", "tamil" (Tamil script), "english". Each is the same plain text analysis under 100 words. Compare the past picks with the random expectation honestly. Lottery draws are random: never predict or suggest numbers, never claim improving accuracy.' },
       { role: 'user', content: JSON.stringify(past) },
     ],
   });
-  return { createdAt: new Date().toISOString(), text: j.choices[0].message.content };
+  const a = JSON.parse(j.choices[0].message.content);
+  return { createdAt: new Date().toISOString(), text: a.tanglish, ta: a.tamil, en: a.english };
 }
 
 module.exports = { verify, report };
