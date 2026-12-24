@@ -3,6 +3,12 @@ const fs = require('fs');
 const { execFileSync } = require('child_process');
 const { parse, htmlToText } = require('./parser');
 const { generate } = require('./brain');
+const { fromJson } = require('./api');
+const ai = require('./ai');
+
+const KLR = 'https://indialotteryapi.com/wp-json/klr/v1';
+const APIS = [KLR + '/latest', 'https://raw.githubusercontent.com/Babuperumana/kerala-lottery-api/main/result.json'];
+const HISTORY_DAYS = 400, HISTORY_PER_RUN = 60;
 
 const SOURCES = [
   { name: 'official', index: 'https://statelottery.kerala.gov.in/index.php/lottery-result-view', link: /\.pdf|result/i },
@@ -42,6 +48,29 @@ async function main() {
   let pages = 0;
   const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
   const host = u => new URL(u).hostname;
+  // APIs first; history-ku date vaariya kekkurom (oru run-ku konjam konjam)
+  const missing = [];
+  for (let i = 1; i <= HISTORY_DAYS && missing.length < HISTORY_PER_RUN; i++) {
+    const d = new Date(Date.parse(today) - i * 864e5).toISOString().slice(0, 10);
+    if (!byDate.has(d)) missing.push(d);
+  }
+  for (const url of [...APIS, ...missing.map(d => `${KLR}/by-date?date=${d}`)]) {
+    const asked = url.split('?date=')[1];
+    try {
+      const draws = fromJson(JSON.parse((await get(url)).toString('utf8')));
+      console.log('api', url, 'draws:', draws.length);
+      for (const d of draws) {
+        if (d.date > today || (asked && d.date !== asked)) continue;
+        if ([...byDate.values()].some(x => x.date !== d.date && x.first === d.first)) continue;
+        const next = { ...d, source: host(url), host: host(url), verified: false };
+        const old = byDate.get(d.date);
+        if (!old) byDate.set(d.date, next);
+        else if (old.host !== next.host && old.first === next.first) old.verified = true;
+        else if (old.host === next.host && next.endings.length > old.endings.length) byDate.set(d.date, { ...next, verified: old.verified });
+      }
+    } catch (e) { console.log('api fail', url, e.message); }
+    await sleep(500);
+  }
   for (const s of SOURCES) {
     try {
       // index page-la irundhu links mattum edukkurom (pala draw mix aagum, parse panna koodadhu)
@@ -74,6 +103,7 @@ async function main() {
     } catch (e) { console.log(s.name, 'failed:', e.message); }
   }
   const results = [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
+  try { await ai.verify(results[0], process.env.TAVILY_API_KEY); } catch (e) { console.log('tavily fail', e.message); }
   fs.writeFileSync('data/results.json', JSON.stringify(results));
   fs.writeFileSync('data/seen.json', JSON.stringify([...seen]));
 
@@ -82,11 +112,17 @@ async function main() {
   if (ist.getUTCHours() >= 15) ist.setUTCDate(ist.getUTCDate() + 1);
   const target = ist.toISOString().slice(0, 10);
   const picks = load('data/picks.json');
-  if (results.length >= 5 && !picks.some(p => p.target === target)) {
-    picks.unshift(generate(results, target)); // once saved, never changed
+  const i = picks.findIndex(p => p.target === target);
+  if (results.length >= 5 && (i < 0 || picks[i].v !== 2)) { // draw-ku munnadi mattum
+    if (i >= 0) picks.splice(i, 1);
+    picks.unshift(generate(results, target));
     fs.writeFileSync('data/picks.json', JSON.stringify(picks.slice(0, 400)));
   }
   if (!fs.existsSync('data/picks.json')) fs.writeFileSync('data/picks.json', '[]');
+  try {
+    const rep = await ai.report(results, picks, process.env.GROQ_API_KEY);
+    if (rep) fs.writeFileSync('data/report.json', JSON.stringify(rep));
+  } catch (e) { console.log('groq fail', e.message); }
   console.log('total draws:', results.length);
   if (!results.length) process.exit(1); // red mark = source parse aagala
 }

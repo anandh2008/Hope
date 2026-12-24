@@ -26,6 +26,7 @@ export default function App() {
   const [data, setData] = useState({ results: [], picks: [] });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [report, setReport] = useState('');
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -38,6 +39,7 @@ export default function App() {
       setData({ results, picks });
       setNote('');
       await AsyncStorage.setItem('hope', JSON.stringify({ results, picks }));
+      fetch(`${BASE}report.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null).then(j => j && setReport(j.text)).catch(() => {});
     } catch (e) { setNote('Update aagala (' + e.message + ')'); }
     setBusy(false);
   }, []);
@@ -66,7 +68,7 @@ export default function App() {
         <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 6 }} keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} colors={[C.gold]} progressBackgroundColor={C.card} />}>
           {tab === 'Home' && <Home {...data} />}
-          {tab === 'My Picks' && <Mine {...data} />}
+          {tab === 'My Picks' && <Mine {...data} report={report} />}
           {tab === 'Search' && <Search {...data} />}
           {tab === 'Results' && (data.results.length
             ? data.results.slice(0, 60).map(d => <Result key={d.date} d={d} />)
@@ -139,7 +141,7 @@ function Home({ results, picks }) {
   );
 }
 
-function Mine({ results, picks }) {
+function Mine({ results, picks, report }) {
   const byDate = Object.fromEntries(results.map(r => [r.date, r]));
   let wins = 0, close = 0, expected = 0;
   const rows = picks.filter(p => byDate[p.target]).map(p => {
@@ -162,6 +164,7 @@ function Mine({ results, picks }) {
         <Text style={s.dim}>Random = summa number eduthurundha expected win. Win-la small prize-um serum.</Text>
         {bt && <Text style={s.dim}>Self-test ({bt.tested} draws): {Object.entries(bt.score).map(([k, v]) => `${k} ${v}`).join(' • ')}</Text>}
       </Card>
+      {!!report && <Card title="AI Analysis"><Text style={s.nums}>{report}</Text></Card>}
       {!rows.length && <Empty text="Draw mudinja apram unga picks result inga varum." />}
       {rows.slice(0, 30).map(r => (
         <Card key={r.date} title={lottery(r.date, byDate[r.date].code)} sub={nice(r.date)}>

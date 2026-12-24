@@ -32,11 +32,21 @@ const STRATEGIES = {
   random: () => r => String(Math.floor(r() * 10000)).padStart(4, '0'),
 };
 
+// sameebathula jeyicha endings-ai thavirkka
+const recent = draws => new Set(draws.slice(-7).flatMap(d => d.endings));
+
 function endingsFrom(name, draws, n, r) {
+  const banned = recent(draws);
   const next = STRATEGIES[name](draws);
   const out = new Set();
-  for (let i = 0; out.size < n && i < n * 50; i++) out.add(next(r));
-  while (out.size < n) out.add(STRATEGIES.random()(r));
+  for (let i = 0; out.size < n && i < n * 50; i++) {
+    const e = next(r);
+    if (!banned.has(e)) out.add(e);
+  }
+  for (let i = 0; out.size < n && i < 100000; i++) {
+    const e = STRATEGIES.random()(r);
+    if (!banned.has(e)) out.add(e);
+  }
   return [...out];
 }
 
@@ -78,16 +88,18 @@ function generate(draws, targetDate) {
   const letters = 'ABCDEFGHJKLM';
   const used = new Set();
   const picks = [];
+  const won = new Set(sorted.flatMap(d => [d.first, d.second, d.third]).filter(Boolean).map(t => t.slice(-6)));
   for (const k in slots) {
     for (const e of endingsFrom(k, sorted, 40, r)) {
       if (picks.filter(p => p.how === k).length >= slots[k]) break;
       if (used.has(e)) continue;
-      used.add(e);
       const front = String(10 + Math.floor(r() * 90));
+      if (won.has(front + e)) continue;
+      used.add(e);
       picks.push({ ticket: series[0] + letters[Math.floor(r() * letters.length)] + front + e, how: k });
     }
   }
-  return { target: targetDate, createdAt: new Date().toISOString(), basedOn: sorted.length, picks, backtest: bt };
+  return { v: 2, target: targetDate, createdAt: new Date().toISOString(), basedOn: sorted.length, picks, backtest: bt };
 }
 
 // Oru ticket-ai oru draw result kooda compare
