@@ -2,9 +2,10 @@ name: Collect results
 on:
   workflow_dispatch:
   schedule:
-    - cron: '5 10 * * *'   # 3:35 PM IST
-    - cron: '0 11 * * *'   # 4:30 PM
-    - cron: '30 12 * * *'  # 6:00 PM
+    - cron: '*/10 9-12 * * *'  # 2:30 PM - 6:20 PM IST, 10 nimishathukku oru thadava
+    - cron: '30 15 * * *'      # 9:00 PM IST
+concurrency:
+  group: collect
 permissions:
   contents: write
 jobs:
