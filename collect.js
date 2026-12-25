@@ -102,6 +102,7 @@ async function main() {
       }
     } catch (e) { console.log(s.name, 'failed:', e.message); }
   }
+  try { await ai.official(byDate, today, process.env.TAVILY_API_KEY); } catch (e) { console.log('tavily official fail', e.message); }
   const results = [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
   try { await ai.verify(results[0], process.env.TAVILY_API_KEY); } catch (e) { console.log('tavily fail', e.message); }
   fs.writeFileSync('data/results.json', JSON.stringify(results));
@@ -113,7 +114,10 @@ async function main() {
   const target = ist.toISOString().slice(0, 10);
   const picks = load('data/picks.json');
   const i = picks.findIndex(p => p.target === target);
-  if (results.length >= 5 && (i < 0 || picks[i].v !== 3)) { // draw-ku munnadi mattum
+  // naalaikku numbers: indraikku full result vandha apram (illana 8 PM-ku apram)
+  const hour = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+  const ready = hour < 15 || hour >= 20 || (byDate.get(today)?.endings.length || 0) >= 250;
+  if (ready && results.length >= 5 && (i < 0 || picks[i].v !== 3)) { // draw-ku munnadi mattum
     if (i >= 0) picks.splice(i, 1);
     picks.unshift(generate(results, target, picks));
     fs.writeFileSync('data/picks.json', JSON.stringify(picks.slice(0, 400)));

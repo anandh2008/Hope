@@ -1,12 +1,39 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, Image, ScrollView, Pressable, RefreshControl, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Image, ScrollView, Pressable, RefreshControl, StyleSheet, AppState } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import * as Clipboard from 'expo-clipboard';
 import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold } from '@expo-google-fonts/poppins';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { evaluate, chance } from './brain';
+import { fromJson } from './api';
+
+const LIVE = ['https://indialotteryapi.com/wp-json/klr/v1/latest',
+  'https://raw.githubusercontent.com/Babuperumana/kerala-lottery-api/main/result.json'];
+
+async function getJson(url) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 10000);
+  try {
+    const r = await fetch(url, { signal: c.signal, headers: { 'Cache-Control': 'no-cache' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+// pudhu date-ai serkkum; same draw-la full list vandhaa update pannum
+function merge(results, live) {
+  const map = new Map(results.map(d => [d.date, d]));
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  for (const d of live) {
+    if (d.date > today || [...map.values()].some(x => x.date !== d.date && x.first === d.first)) continue;
+    const old = map.get(d.date);
+    if (!old && results[0] && d.date < results[0].date) continue;
+    if (!old || (old.first === d.first && d.endings.length > old.endings.length))
+      map.set(d.date, { ...d, source: 'live', verified: old?.verified || false });
+  }
+  return [...map.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
 
 // Unga GitHub repo (public-a irukkanum)
 const BASE = 'https://raw.githubusercontent.com/anandh2008/hope/main/data/';
@@ -29,29 +56,58 @@ export default function App() {
   const [note, setNote] = useState('');
   const [report, setReport] = useState(null);
 
+  const [online, setOnline] = useState(null); // null = check pannitu irukkom
+
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
-      const [results, picks] = await Promise.all(['results', 'picks'].map(async n => {
-        const r = await fetch(`${BASE}${n}.json?t=${Date.now()}`);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      }));
-      setData({ results, picks });
+      const [results, picks] = await Promise.all(['results', 'picks'].map(n => getJson(`${BASE}${n}.json?t=${Date.now()}`)));
+      // GitHub late aanaalum app neradiyaa latest result-ai edukkum
+      const live = await Promise.all(LIVE.map(u => getJson(u).then(fromJson).catch(() => [])));
+      setData({ results: merge(results, live.flat()), picks });
+      setOnline(true);
       setNote('');
-      await AsyncStorage.setItem('hope', JSON.stringify({ results, picks }));
-      fetch(`${BASE}report.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null).then(j => j && setReport(j)).catch(() => {});
-    } catch (e) { setNote('Update aagala (' + e.message + ')'); }
+      getJson(`${BASE}report.json?t=${Date.now()}`).then(setReport).catch(() => {});
+    } catch (e) {
+      // HTTP error = server problem, matha ellaam = internet illa
+      setNote(e.message.startsWith('HTTP') ? 'Server-la data kedaikkala (' + e.message + ')' : 'Internet connection check pannunga');
+      setOnline(false);
+    }
     setBusy(false);
   }, []);
 
   useEffect(() => {
-    AsyncStorage.getItem('hope').then(x => x && setData(JSON.parse(x))).catch(() => {}).finally(refresh);
-    const id = setInterval(refresh, 5 * 60 * 1000);
-    return () => clearInterval(id);
+    refresh();
+    const sub = AppState.addEventListener('change', x => x === 'active' && refresh());
+    return () => sub.remove();
   }, [refresh]);
 
+  useEffect(() => {
+    // offline: 10 sec, draw neram (3-6 PM IST): 1 min, matha neram: 5 min
+    let ticks = 0;
+    const id = setInterval(() => {
+      const hour = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+      ticks++;
+      if (online === false || (hour >= 15 && hour < 18 && ticks % 6 === 0) || ticks % 30 === 0) refresh();
+    }, 10000);
+    return () => clearInterval(id);
+  }, [online, refresh]);
+
   if (!fontsReady && !fontError) return <View style={s.root} />;
+
+  if (!online) return (
+    <View style={[s.root, s.lock]}>
+      <StatusBar style="light" />
+      <Image source={require('./logo.png')} style={{ width: 110, height: 110 }} />
+      <Text style={s.brand}>HOPE</Text>
+      <Text style={[s.dim, { textAlign: 'center' }]}>{online === null ? 'Connect aagudhu...' : note}</Text>
+      {online === false && (
+        <Pressable onPress={refresh} style={[s.copyAll, { paddingHorizontal: 36 }]}>
+          <Text style={s.copyText}>{busy ? '...' : 'Retry'}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 
   return (
     <SafeAreaProvider>
@@ -248,6 +304,7 @@ function Search({ results }) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
+  lock: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 12 },
   logo: { width: 48, height: 48 },
   brand: { fontFamily: F.b, color: C.gold, fontSize: 22, letterSpacing: 5 },
